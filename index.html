@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HerpSense FrostSentinel</title>
+<meta name="theme-color" content="#4b5818">
+<meta name="description" content="Fagyasztott termékek lejáratának követése, közös lista két telefonon.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fagyasztó">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="w">
+<div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 1.5l13.4 7.75v15.5L17 32.5 3.6 24.75V9.25z" fill="#fafaf5" fill-opacity=".16" stroke="#fafaf5" stroke-width="1.6"/><g stroke="#fafaf5" stroke-width="1.8" stroke-linecap="round"><path d="M17 9v16M10.1 13l13.8 8M10.1 21l13.8-8"/></g><circle cx="17" cy="17" r="2.2" fill="#bcd064"/></svg><div><b>HerpSense<sup>®</sup></b><span>Hűtő és fagyasztó</span></div></div>
+<h1>FrostSentinel</h1>
+<p>Mi van a fagyasztóban, és mi jár le hamarosan.</p>
+<div class="stats" id="stats"></div>
+<div id="sync">Indítás…</div>
+</div></header>
+
+<main class="w">
+<section id="login" class="panel" hidden>
+<h2>Belépés</h2>
+<p>Lépj be a saját Google fiókoddal. Utána létrehozhatod a háztartásod listáját, vagy csatlakozhatsz egy meglévőhöz meghívókóddal. Minden háztartás csak a saját listáját látja.</p>
+<button class="pri" id="loginBtn" type="button">Belépés Google fiókkal</button>
+<p class="hint" id="loginMsg"></p>
+</section>
+
+<section id="house" class="panel" hidden>
+<h2>Háztartás</h2>
+<p>A lista háztartásonként külön van. Akik egy háztartásban vannak, azok telefonjai szinkronban maradnak, más háztartás nem látja az adataitokat.</p>
+<div class="mt"><label for="hName">Új háztartás létrehozása</label><div class="qrow"><input id="hName" maxlength="40" placeholder="pl. Kovács család"><button class="pri" type="button" id="hCreate">Létrehozás</button></div></div>
+<div class="mt"><label for="hCode">Csatlakozás meghívókóddal</label><div class="qrow"><input id="hCode" maxlength="12" placeholder="pl. ABCD-2345" autocapitalize="characters" autocomplete="off"><button type="button" id="hJoin">Csatlakozás</button></div><p class="hint">A kódot attól kapod, aki már benne van a háztartásban. Nála itt látszik: Beállítások &gt; Meghívókód.</p></div>
+<p class="hint" id="hMsg"></p>
+<div class="acts"><button type="button" id="hOut">Kijelentkezés</button></div>
+</section>
+<div id="app" hidden>
+<div id="alert"></div>
+
+<div id="installBox" class="panel" hidden>
+<p><b>Tedd ki a kezdőképernyőre!</b> Így külön appként fut, és háttérben is tud értesíteni.</p>
+<button class="pri" id="installBtn" type="button">Telepítés</button>
+</div>
+<div id="notifBox" class="panel" hidden>
+<p><b>Kapcsold be az értesítéseket,</b> hogy szóljon, ha valami hamarosan lejár.</p>
+<button class="pri" id="notifBtn" type="button">Értesítések bekapcsolása</button>
+<p class="hint" id="notifMsg"></p>
+</div>
+
+<nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="list" class="on" aria-selected="true">Termékek</button><button type="button" role="tab" data-tab="rec" aria-selected="false">Receptek<span class="cnt" id="recCnt" hidden></span></button></nav>
+<div id="tabRec" hidden><section id="recipes" class="panel"><h2>Receptötletek</h2><p class="hint">Receptek a hamarosan lejáró termékekhez, a beépített gyűjteményből. Net nélkül is működik.</p><div id="recOut"></div></section></div>
+<div id="tabList">
+<div class="bar">
+<button class="pri" id="addBtn" type="button">+ Új termék</button>
+<button id="setBtn" type="button">Beállítások</button>
+</div>
+
+<form id="f" class="panel" hidden>
+<div class="grid">
+<label>Termék neve<input id="fName" required maxlength="120" placeholder="pl. Csirkemell" autocomplete="off"></label>
+<label>Kategória<select id="fCat"></select></label>
+<label>Mennyiség<span class="qrow"><input id="fQtyN" type="number" min="0" step="any" inputmode="decimal" placeholder="pl. 1" aria-label="Mennyiség"><select id="fQtyU" aria-label="Mértékegység"></select></span><span class="hint" id="fQtyHint"></span></label>
+<label>Hűtő / fagyasztó<select id="fUnit"></select></label>
+<label>Hely a fagyasztóban<select id="fPlace"></select></label>
+<label>Lefagyasztva<input id="fFrozen" type="date" required></label>
+<label>Lejárat<input id="fExp" type="date" required></label>
+</div>
+<p class="hint" id="fHint"></p>
+<label class="mt">Megjegyzés<textarea id="fNote" rows="2" maxlength="300"></textarea></label>
+<div class="acts">
+<button class="pri" type="submit" id="fSave">Hozzáadás</button>
+<button type="button" id="fCancel">Mégse</button>
+</div>
+</form>
+
+<section id="settings" class="panel" hidden>
+<div id="hhBox"><h2 id="hhName">Háztartás</h2>
+<label>Meghívókód<span class="qrow"><input id="hhCode" readonly><button type="button" id="hhShare">Megosztás</button></span></label>
+<p class="hint">Ezzel a kóddal csatlakozhat a háztartásodhoz a másik telefon, például a párod. Csak annak add meg, akivel közös a fagyasztó.</p>
+<p class="hint" id="hhMembers"></p>
+</div>
+<label>Figyelmeztetés ennyi nappal a lejárat előtt (közös beállítás)<input id="sDays" type="number" min="1" max="60" value="7"></label>
+<div class="mt"><label for="newUnit">Hűtők, fagyasztók</label><ul id="unitList" class="plist"></ul><div class="qrow"><input id="newUnit" maxlength="40" placeholder="Új hűtő, pl. Garázs fagyasztó"><button type="button" id="addUnit">Hozzáadás</button></div><p class="hint">A főképernyőn mindegyik külön csoportot kap, hűtő ikonnal.</p></div>
+<div class="mt"><label for="newPlace">Helyek a fagyasztóban (közös lista)</label><ul id="placeList" class="plist"></ul><div class="qrow"><input id="newPlace" maxlength="40" placeholder="Új hely, pl. Ajtó"><button type="button" id="addPlace">Hozzáadás</button></div><p class="hint">Felvételkor ezek közül választhatsz. Mindkét telefonon ugyanez a lista látszik.</p></div>
+<p class="hint">Reggel 8 körül jön az értesítés, ha valami ennyi, 3 vagy 1 nap múlva, vagy aznap jár le.</p>
+<div class="acts">
+<button type="button" id="sNotif">Értesítések újra bekapcsolása ezen a telefonon</button>
+<button type="button" id="hhLeave">Kilépés a háztartásból</button>
+<button type="button" id="sOut">Kijelentkezés</button>
+</div>
+<p class="hint" id="sWho"></p>
+</section>
+
+<div class="bar">
+<input id="q" type="search" placeholder="Keresés…" aria-label="Keresés">
+<div class="chips" id="chips"></div>
+</div>
+<div id="list"></div>
+</div>
+</div>
+</main>
+
+<div id="toast" role="status"><span id="tMsg"></span><button type="button" id="tUndo">Visszavonás</button></div>
+
+<script src="config.js"></script>
+<script src="recipes.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
