@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>HerpSense FrostSentinel</title>
 <meta name="theme-color" content="#4b5818">
-<meta name="description" content="Fagyasztott termékek lejáratának követése, közös lista két telefonon.">
+<meta name="description" content="Fagyasztott termékek lejáratának követése, közös lista a háztartás telefonjain.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -31,6 +31,7 @@
 <p>Lépj be a saját Google fiókoddal. Utána létrehozhatod a háztartásod listáját, vagy csatlakozhatsz egy meglévőhöz meghívókóddal. Minden háztartás csak a saját listáját látja.</p>
 <button class="pri" id="loginBtn" type="button">Belépés Google fiókkal</button>
 <p class="hint" id="loginMsg"></p>
+<p class="hint">A belépéssel elfogadod az <a href="adatvedelem.html">adatvédelmi tájékoztatót</a>. Az app csak a neved, az e-mail-címed és a profilképed kapja meg a Google-fiókodból.</p>
 </section>
 
 <section id="house" class="panel" hidden>
@@ -101,7 +102,7 @@
 </div>
 <label>Figyelmeztetés ennyi nappal a lejárat előtt (közös beállítás)<input id="sDays" type="number" min="1" max="60" value="7"></label>
 <div class="mt"><label for="newUnit">Hűtők, fagyasztók</label><ul id="unitList" class="plist"></ul><div class="qrow"><input id="newUnit" maxlength="40" placeholder="Új hűtő, pl. Garázs fagyasztó"><button type="button" id="addUnit">Hozzáadás</button></div><p class="hint">A főképernyőn mindegyik külön csoportot kap, hűtő ikonnal.</p></div>
-<div class="mt"><label for="newPlace">Helyek a fagyasztóban (közös lista)</label><ul id="placeList" class="plist"></ul><div class="qrow"><input id="newPlace" maxlength="40" placeholder="Új hely, pl. Ajtó"><button type="button" id="addPlace">Hozzáadás</button></div><p class="hint">Felvételkor ezek közül választhatsz. Mindkét telefonon ugyanez a lista látszik.</p></div>
+<div class="mt"><label for="newPlace">Helyek a fagyasztóban (közös lista)</label><ul id="placeList" class="plist"></ul><div class="qrow"><input id="newPlace" maxlength="40" placeholder="Új hely, pl. Ajtó"><button type="button" id="addPlace">Hozzáadás</button></div><p class="hint">Felvételkor ezek közül választhatsz. A háztartás minden tagjánál ugyanez a lista látszik.</p></div>
 <p class="hint">Reggel 8 körül jön az értesítés, ha valami ennyi, 3 vagy 1 nap múlva, vagy aznap jár le.</p>
 <div class="acts">
 <button type="button" id="sNotif">Értesítések újra bekapcsolása ezen a telefonon</button>
@@ -109,6 +110,11 @@
 <button type="button" id="sOut">Kijelentkezés</button>
 </div>
 <p class="hint" id="sWho"></p>
+<div class="mt danger"><label>Adatvédelem</label>
+<p class="hint"><a href="adatvedelem.html">Adatvédelmi tájékoztató</a></p>
+<p class="hint" id="contact">Üzemeltető: betöltés…</p>
+<div class="acts"><button type="button" id="delAcc" class="bad">Fiókom és adataim törlése</button></div>
+<p class="hint" id="delMsg"></p></div>
 </section>
 </div></div>
 <div id="toast" role="status"><span id="tMsg"></span><button type="button" id="tUndo">Visszavonás</button></div>

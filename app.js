@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc, getDoc, writeBatch, arrayUnion, arrayRemove, deleteField } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut, deleteUser, reauthenticateWithPopup } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc, getDoc, getDocs, query, where, writeBatch, arrayUnion, arrayRemove, deleteField } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getMessaging, getToken, isSupported, onMessage } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 
 const CFG = self.FZ_CONFIG;
@@ -127,6 +127,11 @@ function startData() {
     const v = Number(s.data()?.warnDays); warnDays = v >= 1 && v <= 60 ? v : 7; $("sDays").value = warnDays; render();
   }, () => {}));
   if (!notifInit) { notifInit = true; setupNotifUi(); }
+  // Üzemeltető elérhetősége (nem nyilvános, a Firestore public/contact dokumentumból)
+  getDoc(doc(db, "public", "contact")).then(s => {
+    const c = s.data() || {};
+    $("contact").innerHTML = c.email ? `Üzemeltető: ${esc(c.name || "")} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : "Üzemeltető elérhetősége: még nincs megadva.";
+  }).catch(() => { $("contact").textContent = "Üzemeltető elérhetősége: most nem tölthető be."; });
 }
 
 // ---------- Háztartás létrehozása, csatlakozás, kilépés ----------
@@ -168,6 +173,53 @@ $("hhShare").addEventListener("click", async () => {
   const c = $("hhCode").value; if (!c) return;
   const text = `Csatlakozz a „${house?.name || "háztartás"}” fagyasztó-listájához a FrostSentinel appban. Meghívókód: ${c}\n${location.origin + location.pathname}`;
   try { if (navigator.share) await navigator.share({ title: "FrostSentinel meghívó", text }); else { await navigator.clipboard.writeText(text); toast("Meghívó kimásolva."); } } catch (e) {}
+});
+// ---------- Fiók és adatok törlése ----------
+// Sorrend: saját értesítési azonosítók, a termékeknél a név, ha utolsó tag: az egész háztartás,
+// különben kilépés; végül a users dokumentum és a Google-belépési fiók.
+async function deleteMyData() {
+  const me = user.uid, h = hid;
+  if (h) {
+    const hs = await getDoc(doc(db, "households", h));
+    const hd = hs.data() || {}, last = (hd.members || []).length <= 1;
+    const ops = [];
+    (await getDocs(query(HC("tokens"), where("uid", "==", me)))).forEach(d => ops.push(b => b.delete(d.ref)));
+    const its = await getDocs(HC("items"));
+    if (last) {
+      its.forEach(d => ops.push(b => b.delete(d.ref)));
+      (await getDocs(HC("settings"))).forEach(d => ops.push(b => b.delete(d.ref)));
+      if (hd.code) ops.push(b => b.delete(doc(db, "invites", hd.code)));
+    } else {
+      its.forEach(d => { if (d.data().addedBy === me) ops.push(b => b.update(d.ref, { addedBy: deleteField(), addedByName: deleteField() })); });
+    }
+    for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+    const fin = writeBatch(db);
+    if (last) fin.delete(doc(db, "households", h));
+    else fin.update(doc(db, "households", h), { members: arrayRemove(me), ["names." + me]: deleteField() });
+    fin.delete(doc(db, "users", me));
+    stopAll();
+    await fin.commit();
+  } else {
+    stopAll();
+    await deleteDoc(doc(db, "users", me)).catch(() => {});
+  }
+  try { await deleteUser(auth.currentUser); }
+  catch (e) {
+    if (e.code !== "auth/requires-recent-login") throw e;
+    await reauthenticateWithPopup(auth.currentUser, new GoogleAuthProvider());
+    await deleteUser(auth.currentUser);
+  }
+}
+$("delAcc").addEventListener("click", async () => {
+  const alone = (house?.members || []).length <= 1;
+  const msg = "Biztosan törlöd a fiókodat és az adataidat? Ez nem vonható vissza.\n\n" + (alone
+    ? "Te vagy a háztartás egyetlen tagja, ezért a teljes lista (minden termék, hűtő és beállítás) is törlődik."
+    : "A háztartás közös listája a többi tagnak megmarad, csak a te neved és a telefonjaid értesítései törlődnek.");
+  if (!confirm(msg)) return;
+  $("delAcc").disabled = true; $("delMsg").textContent = "Törlés folyamatban…";
+  try { await deleteMyData(); closeSettings(); toast("A fiókodat és az adataidat töröltük."); }
+  catch (e) { $("delMsg").textContent = "Nem sikerült teljesen törölni (" + (e.code || e.message) + "). Próbáld újra, vagy írj az üzemeltetőnek."; }
+  finally { $("delAcc").disabled = false; }
 });
 $("hhLeave").addEventListener("click", async () => {
   if (!hid || !confirm("Biztosan kilépsz a háztartásból? A lista megmarad a többi tagnak, de ezen a fiókon nem fogod látni.")) return;
