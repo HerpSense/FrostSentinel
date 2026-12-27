@@ -80,7 +80,20 @@
 </div>
 </form>
 
-<section id="settings" class="panel" hidden>
+
+
+<div class="bar">
+<input id="q" type="search" placeholder="Keresés…" aria-label="Keresés">
+<div class="chips" id="chips"></div>
+</div>
+<div id="list"></div>
+</div>
+</div>
+</main>
+
+<div id="setModal" class="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+<div class="mhead"><h2 id="setTitle">Beállítások</h2><button type="button" id="setClose" class="x" aria-label="Bezárás">×</button></div>
+<section id="settings">
 <div id="hhBox"><h2 id="hhName">Háztartás</h2>
 <label>Meghívókód<span class="qrow"><input id="hhCode" readonly><button type="button" id="hhShare">Megosztás</button></span></label>
 <p class="hint">Ezzel a kóddal csatlakozhat a háztartásodhoz a másik telefon, például a párod. Csak annak add meg, akivel közös a fagyasztó.</p>
@@ -97,16 +110,7 @@
 </div>
 <p class="hint" id="sWho"></p>
 </section>
-
-<div class="bar">
-<input id="q" type="search" placeholder="Keresés…" aria-label="Keresés">
-<div class="chips" id="chips"></div>
-</div>
-<div id="list"></div>
-</div>
-</div>
-</main>
-
+</div></div>
 <div id="toast" role="status"><span id="tMsg"></span><button type="button" id="tUndo">Visszavonás</button></div>
 
 <script src="config.js"></script>

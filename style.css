@@ -127,3 +127,12 @@ p.empty{text-align:center;color:var(--mute);padding:24px 10px}
 #hhBox{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #hhBox h2{margin:0 0 8px;font:700 20px var(--f)}
 #hhCode{font:700 18px var(--f);letter-spacing:2px}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,12,6,.55);display:flex;align-items:flex-end;justify-content:center}
+.modal[hidden]{display:none}
+.modal .sheet{background:var(--card);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:0 16px 24px;box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:up .2s ease-out}
+@media(min-width:700px){.modal{align-items:center}.modal .sheet{border-radius:18px}}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.mhead{position:sticky;top:0;background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:14px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);z-index:1}
+.mhead h2{margin:0;font:700 22px var(--f)}
+.x{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card2);font-size:26px;line-height:1;color:var(--ink);cursor:pointer;padding:0}
+body.noscroll{overflow:hidden}

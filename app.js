@@ -63,6 +63,7 @@ const firstName = () => (user?.displayName || user?.email || "").split(/[ @]/)[0
 function stopData() { unsub.forEach(f => f()); unsub = []; }
 function stopAll() { stopData(); unsubHouse?.(); unsubHouse = null; unsubUser?.(); unsubUser = null; hid = null; house = null; items = []; }
 function showHouseScreen(msg) {
+  if (typeof closeSettings === "function") try { closeSettings(); } catch (e) {}
   stopData(); unsubHouse?.(); unsubHouse = null; hid = null; house = null; items = [];
   $("login").hidden = true; $("app").hidden = true; $("house").hidden = false;
   $("hMsg").textContent = msg || ""; $("sync").textContent = "Válassz háztartást."; render();
@@ -76,19 +77,33 @@ onAuthStateChanged(auth, u => {
   $("sync").textContent = "Betöltés…";
   unsubUser = onSnapshot(doc(db, "users", u.uid), s => {
     const h = s.data()?.hid;
+    if (h && h === pendingHid) return; // mentés folyamatban, a végén magunk nyitjuk meg
     if (!h) { showHouseScreen(); return; }
     if (h !== hid) openHouse(h);
   }, err => { $("sync").textContent = "Hiba: " + err.code; });
 });
 
-function openHouse(h) {
-  stopData(); unsubHouse?.(); hid = h; house = null; loaded = false; items = [];
-  unsubHouse = onSnapshot(doc(db, "households", h), s => {
+// A szerver egy frissen létrehozott vagy épp csatlakozott háztartásnál pár pillanatig még
+// "nincs hozzáférés"-t mondhat, ezért néhányszor újrapróbáljuk, mielőtt hibát jeleznénk.
+let pendingHid = null;
+function openHouse(h, tries = 0) {
+  stopData(); unsubHouse?.(); unsubHouse = null; hid = h; house = null; loaded = false; items = [];
+  $("sync").textContent = "Háztartás megnyitása…"; if (!$("house").hidden) $("hMsg").textContent = "Háztartás megnyitása…";
+  const retry = msg => {
+    unsubHouse?.(); unsubHouse = null;
+    if (tries < 4) setTimeout(() => { if (hid === h && !house) openHouse(h, tries + 1); }, 1200 * (tries + 1));
+    else showHouseScreen(msg);
+  };
+  unsubHouse = onSnapshot(doc(db, "households", h), { includeMetadataChanges: true }, s => {
     const d = s.data();
-    if (!d || !(d.members || []).includes(user.uid)) { showHouseScreen("Már nem vagy tagja ennek a háztartásnak. Hozz létre újat, vagy csatlakozz kóddal."); return; }
+    if (!d || !(d.members || []).includes(user.uid)) {
+      if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; // még nincs végleges válasz
+      if (house) { showHouseScreen("Már nem vagy tagja ennek a háztartásnak. Hozz létre újat, vagy csatlakozz kóddal."); return; }
+      retry("Már nem vagy tagja ennek a háztartásnak. Hozz létre újat, vagy csatlakozz kóddal."); return;
+    }
     const first = !house; house = d; renderHouse();
     if (first) startData();
-  }, () => showHouseScreen("Ehhez a háztartáshoz nincs hozzáférésed. Hozz létre újat, vagy csatlakozz kóddal."));
+  }, () => retry("Ehhez a háztartáshoz nincs hozzáférésed. Hozz létre újat, vagy csatlakozz kóddal."));
 }
 
 function renderHouse() {
@@ -124,8 +139,9 @@ $("hCreate").addEventListener("click", async () => {
     b.set(ref, { name, owner: user.uid, members: [user.uid], names: { [user.uid]: firstName() }, code, createdAt: Date.now() });
     b.set(doc(db, "invites", code), { hid: ref.id });
     b.set(doc(db, "users", user.uid), { hid: ref.id });
-    try { await b.commit(); $("hMsg").textContent = ""; $("hName").value = ""; $("hCreate").disabled = false; return; }
-    catch (e) { if (e.code !== "permission-denied") { $("hMsg").textContent = "Nem sikerült: " + e.code; break; } }
+    pendingHid = ref.id;
+    try { await b.commit(); pendingHid = null; $("hMsg").textContent = ""; $("hName").value = ""; $("hCreate").disabled = false; openHouse(ref.id); return; }
+    catch (e) { pendingHid = null; if (e.code !== "permission-denied") { $("hMsg").textContent = "Nem sikerült: " + e.code; break; } }
   }
   if (!$("hMsg").textContent.startsWith("Nem")) $("hMsg").textContent = "Nem sikerült létrehozni, próbáld újra.";
   $("hCreate").disabled = false;
@@ -142,8 +158,9 @@ $("hJoin").addEventListener("click", async () => {
     const b = writeBatch(db);
     if (!already) b.update(doc(db, "households", h), { members: arrayUnion(user.uid), ["names." + user.uid]: firstName(), joinedWith: code });
     b.set(doc(db, "users", user.uid), { hid: h });
-    await b.commit(); $("hMsg").textContent = ""; $("hCode").value = "";
-  } catch (e) { $("hMsg").textContent = e.code === "permission-denied" ? "Nem sikerült csatlakozni. Lehet, hogy a háztartás megtelt (legfeljebb 10 tag)." : "Nem sikerült csatlakozni: " + (e.code || e.message); }
+    pendingHid = h;
+    await b.commit(); pendingHid = null; $("hMsg").textContent = ""; $("hCode").value = ""; openHouse(h);
+  } catch (e) { pendingHid = null; $("hMsg").textContent = e.code === "permission-denied" ? "Nem sikerült csatlakozni. Lehet, hogy a háztartás megtelt (legfeljebb 10 tag)." : "Nem sikerült csatlakozni: " + (e.code || e.message); }
   finally { $("hJoin").disabled = false; }
 });
 $("hCode").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("hJoin").click(); } });
@@ -195,7 +212,14 @@ $("fCat").addEventListener("change", autoExp); $("fFrozen").addEventListener("ch
 $("fExp").addEventListener("input", () => $("fExp").dataset.auto = "0");
 $("addBtn").addEventListener("click", () => $("f").hidden ? openForm() : ($("f").hidden = true));
 $("fCancel").addEventListener("click", () => { $("f").hidden = true; editing = null; });
-$("setBtn").addEventListener("click", () => $("settings").hidden = !$("settings").hidden);
+// Beállítások felugró ablakban: × gomb, háttérre koppintás, Esc vagy a telefon Vissza gombja zárja.
+function openSettings() { if (!$("setModal").hidden) return; $("setModal").hidden = false; document.body.classList.add("noscroll"); history.pushState({ fzModal: 1 }, ""); $("setClose").focus(); }
+function closeSettings(fromPop) { if ($("setModal").hidden) return; $("setModal").hidden = true; document.body.classList.remove("noscroll"); if (!fromPop && history.state?.fzModal) history.back(); }
+$("setBtn").addEventListener("click", openSettings);
+$("setClose").addEventListener("click", () => closeSettings());
+$("setModal").addEventListener("click", e => { if (e.target === $("setModal")) closeSettings(); });
+addEventListener("keydown", e => { if (e.key === "Escape") closeSettings(); });
+addEventListener("popstate", () => closeSettings(true));
 $("sDays").addEventListener("change", () => {
   const v = Math.min(60, Math.max(1, Number($("sDays").value) || 7));
   setDoc(H("settings", "main"), { warnDays: v }, { merge: true }).catch(() => toast("Nem sikerült menteni."));
@@ -265,13 +289,38 @@ fillUnits();renderPlaces();
 function recCandidates(){const ok=[...items].filter(i=>daysLeft(i.expiresAt)>=0).sort((a,b)=>a.expiresAt<b.expiresAt?-1:1);const soon=ok.filter(i=>status(i)==='soon');return(soon.length?soon:ok).slice(0,8)}
 function recLinksHtml(list){return list.length?'<div class="reclinks">'+list.map(i=>`<a href="https://www.google.com/search?q=${encodeURIComponent(i.name+' recept')}" target="_blank" rel="noopener">${esc(i.name)} recept</a>`).join('')+'</div>':'<p class="hint">Nincs még termék, amihez receptet kereshetnék.</p>'}
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// Receptpárosítás. Kulcsszó: a termék nevében szerepel (rövid szónál csak egész szóként).
+// Ha a névben konkrét állat vagy húsrész van (pl. csirke + mell), olyan receptet nem ajánl,
+// amely kifejezetten más állathoz vagy részhez való (pl. combos recept a mellhez).
+const SPECIES={csirke:['csirke','csirkes'],pulyka:['pulyka'],kacsa:['kacsa'],liba:['liba'],sertes:['sertes','diszno','malac'],marha:['marha','borju'],barany:['barany','birka'],nyul:['nyul'],vad:[/\bvad/,'szarvas',/\boz\b/]};
+const PARTS={mell:['mell'],comb:['comb'],szarny:['szarny'],daralt:['daralt','fasirt'],maj:[/maj\b/],karaj:['karaj'],tarja:['tarja'],oldalas:['oldalas'],lapocka:['lapocka'],labszar:['labszar'],szuz:['szuz'],far:['farhat']};
+const tagsOf=(text,map)=>Object.keys(map).filter(k=>map[k].some(w=>typeof w==='string'?text.includes(w):w.test(text)));
+const kwHit=(n,toks,k)=>k.length>=5?n.includes(k):toks.includes(k)||toks.some(t=>t.startsWith(k)&&t.length<=k.length+2);
+function recipeFits(r,i){
+  const n=norm(i.name),toks=n.split(/[^a-z0-9]+/).filter(Boolean),rk=r.kw.map(norm);
+  const hit=rk.filter(k=>kwHit(n,toks,k));
+  const rs=tagsOf(rk.join(' '),SPECIES),rp=tagsOf(rk.join(' '),PARTS),is=tagsOf(n,SPECIES),ip=tagsOf(n,PARTS);
+  if(is.length&&rs.length&&!is.some(x=>rs.includes(x)))return 0;
+  if(ip.length&&rp.length&&!ip.some(x=>rp.includes(x)))return 0;
+  if(!hit.length)return 0;
+  return 3+(ip.some(x=>rp.includes(x))?2:0)+(is.some(x=>rs.includes(x))?1:0);
+}
 function matchRecipes(list){
   const R=Array.isArray(self.FZ_RECIPES)?self.FZ_RECIPES:[];
-  return R.map(r=>{let sc=0;const used=[];list.forEach((i,idx)=>{const n=norm(i.name),w=1+(list.length-idx)*0.1;
-    const kw=r.kw.some(k=>{k=norm(k);return n.includes(k)||(n.length>=4&&k.includes(n))});
-    if(kw){sc+=3*w;used.push(i.name)}else if(r.cat.includes(cat(i.category)[0])){sc+=w;used.push(i.name)}});
-    return{r,sc,used}}).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,4);
+  const score=()=>R.map(r=>{let sc=0;const used=[];list.forEach((i,idx)=>{const w=1+(list.length-idx)*0.1;
+    const f=recipeFits(r,i);if(f){sc+=f*w;used.push(i.name)}});
+    return{r,sc,used}}).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc||a.r.t.localeCompare(b.r.t,'hu'));
+  let m=score();
+  // Ha név szerint semmi sem illik: a termék kategóriájának saját receptjei (az "Egyéb" kategóriánál nem).
+  if(!m.length)m=R.map(r=>{const used=list.filter(i=>{const k=cat(i.category)[0];return k!=='egyeb'&&r.cat[0]===k&&!recipeConflict(r,i)}).map(i=>i.name);return{r,sc:used.length,used}}).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc);
+  // Minden lejáró termékhez jusson legalább egy recept, utána a legjobb pontszámúak.
+  const cap=Math.min(6,Math.max(4,list.length)),out=[];
+  list.forEach(i=>{const x=m.find(x=>x.used.includes(i.name)&&!out.includes(x));if(x&&out.length<cap)out.push(x)});
+  m.forEach(x=>{if(out.length<cap&&!out.includes(x))out.push(x)});
+  return out;
 }
+function recipeConflict(r,i){const n=norm(i.name),rk=norm(r.kw.join(' '));const rs=tagsOf(rk,SPECIES),rp=tagsOf(rk,PARTS),is=tagsOf(n,SPECIES),ip=tagsOf(n,PARTS);
+  return (is.length&&rs.length&&!is.some(x=>rs.includes(x)))||(ip.length&&rp.length&&!ip.some(x=>rp.includes(x)));}
 function renderRecPanel(){
   const l=recCandidates();updRecCnt();if(!l.length){$('recOut').innerHTML='<p class="hint">Most nincs hamarosan lejáró termék, ezért nincs mit ajánlani.</p>';return}
   const open=new Set([...document.querySelectorAll('#recOut details[open]')].map(d=>d.dataset.t));
